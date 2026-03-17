@@ -4,11 +4,17 @@ require("dotenv").config();
 const axios = require("axios");
 const mysql = require("mysql2");
 
+/*  Create express app ---------------------------------  
+express()- create server
+cors()- allow cross-origin
+express.json() - parse JSON body
+ */
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 /* -------------------- DATABASE CONNECTION -------------------- */
+// Create MySQL connection using environment variables for security
 
 const db = mysql.createConnection({
   host: "localhost",
@@ -17,6 +23,7 @@ const db = mysql.createConnection({
   database: process.env.DB_NAME
 });
 
+// Connect to MySQL and log success or error
 db.connect((err) => {
   if (err) {
     console.error("MySQL connection failed:", err);
@@ -26,6 +33,8 @@ db.connect((err) => {
 });
 
 /* -------------------- GENERATE SQL ROUTE -------------------- */
+// This route receives a question, generates a SQL query using the AI model,
+//  and returns the SQL after strict validation and extraction.
 
 app.post("/generate-sql", async (req, res) => {
   try {
@@ -37,6 +46,7 @@ app.post("/generate-sql", async (req, res) => {
 
     /* -------------------- STRICT PROMPT -------------------- */
 
+    //I use prompt engineering to constrain the LLM and reduce unsafe SQL generation.
     const prompt = `
 You are a strict MySQL query generator.
 
@@ -60,6 +70,9 @@ Question: ${question}
 SQL:
 `;
 
+//This sends request to  Ollama running locally.
+
+
     const response = await axios.post("http://localhost:11434/api/generate", {
       model: "tinyllama",
       prompt,
@@ -71,6 +84,7 @@ SQL:
 
     /* -------------------- STRICT SQL EXTRACTION -------------------- */
 
+    // I use regex to extract only the first valid SELECT statement from the AI response.
     const selectMatch = content.match(/select[\s\S]*?;/i);
 
     if (!selectMatch) {
@@ -79,11 +93,16 @@ SQL:
       });
     }
 
+    // Clean and prepare the SQL for final validation.
     let sql = selectMatch[0].trim().replace(/`/g, "");
     let lowerSQL = sql.toLowerCase();
     const lowerQuestion = question.toLowerCase();
 
     /* -------------------- BASIC SECURITY CHECK -------------------- */
+
+    // Ensure it starts with SELECT and does not contain dangerous keywords outside 
+    // 
+    
 
     if (!lowerSQL.startsWith("select")) {
       return res.status(400).json({ error: "Only SELECT queries allowed." });
@@ -114,6 +133,10 @@ SQL:
 
     /* -------------------- ENFORCE MALE RULE PROPERLY -------------------- */
 
+    //This overrides AI completely. Because AI sometimes misbehaves. So you enforce 
+    // strict rule manually .
+
+
     if (lowerQuestion.includes("male")) {
       sql = "SELECT * FROM users WHERE gender = 'male';";
     }
@@ -133,3 +156,60 @@ SQL:
 app.listen(5000, () => {
   console.log("Server running on port 5000");
 });
+
+
+
+
+
+
+
+
+/* 
+        I built an AI-powered backend system that converts natural language
+         questions into secure MySQL SELECT queries.
+
+         * AI-Assisted Query Generation with Secure Validation Layer
+        
+ The system uses:-------------------------------
+
+1. Express.js for REST API
+
+2. MySQL for database
+
+3. TinyLlama (via Ollama) as local LLM
+
+4. Prompt engineering to restrict SQL generation
+
+------------Regex-based sanitization for security----------------
+
+==>> I implemented validation layers to ensure:
+
+* Only SELECT queries are allowed
+
+* No destructive SQL commands are executed
+
+* AI output is sanitized before use
+
+*/
+
+
+/*
+--------------------   🏗️ Architecture Flow    ---------------------------------
+
+
+Frontend
+   ↓                          
+POST /generate-sql
+   ↓
+Backend (Express)
+   ↓
+Prompt sent to LLM
+   ↓
+LLM generates SQL
+   ↓
+Regex validation layer
+   ↓
+Return safe SQL
+
+
+*/
